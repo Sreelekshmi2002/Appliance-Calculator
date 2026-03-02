@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project name="ApplianceCalculator" default="all" basedir=".">
+
+    <!-- =======================
+         Properties
+    ======================== -->
+    <property name="src.dir" value="src"/>
+    <property name="test.dir" value="test"/>
+    <property name="build.dir" value="build"/>
+    <property name="classes.dir" value="${build.dir}/classes"/>
+    <property name="test.classes.dir" value="${build.dir}/test-classes"/>
+    <property name="lib.dir" value="lib"/>
+
+    <property name="reports.dir" value="reports"/>
+    <property name="junit.reports.dir" value="${reports.dir}/junit"/>
+    <property name="spotbugs.reports.dir" value="${reports.dir}/spotbugs"/>
+    <property name="metrics.reports.dir" value="${reports.dir}/metrics"/>
+    <property name="pitest.reports.dir" value="${reports.dir}/pitest"/>
+
+    <!-- =======================
+         Classpaths
+    ======================== -->
+    <path id="classpath">
+        <fileset dir="${lib.dir}">
+            <include name="**/*.jar"/>
+        </fileset>
+    </path>
+
+    <path id="test.classpath">
+        <path refid="classpath"/>
+        <pathelement location="${classes.dir}"/>
+        <pathelement location="${test.classes.dir}"/>
+    </path>
+
+    <!-- =======================
+         Targets
+    ======================== -->
+
+    <target name="clean" description="Delete build + reports">
+        <delete dir="${build.dir}"/>
+        <delete dir="${reports.dir}"/>
+    </target>
+
+    <target name="compile" description="Compile main code">
+        <mkdir dir="${classes.dir}"/>
+        <!-- debug="true" gives PIT line numbers -->
+        <javac srcdir="${src.dir}"
+               destdir="${classes.dir}"
+               includeantruntime="false"
+               debug="true"
+               debuglevel="lines,vars,source">
+            <classpath refid="classpath"/>
+        </javac>
+    </target>
+
+    <target name="compile-tests" depends="compile" description="Compile tests">
+        <mkdir dir="${test.classes.dir}"/>
+        <javac srcdir="${test.dir}"
+               destdir="${test.classes.dir}"
+               includeantruntime="false"
+               debug="true"
+               debuglevel="lines,vars,source">
+            <classpath refid="test.classpath"/>
+        </javac>
+    </target>
+
+    <!-- ===========
+         JUnit tests (JUnit 4)
+         Output -> reports/junit
+    =========== -->
+    <target name="test" depends="compile-tests" description="Run unit tests">
+        <mkdir dir="${junit.reports.dir}"/>
+        <junit printsummary="yes" haltonfailure="no" haltonerror="no" fork="true">
+            <classpath refid="test.classpath"/>
+            <formatter type="xml"/>
+            <formatter type="plain" usefile="false"/>
+
+            <batchtest todir="${junit.reports.dir}">
+                <fileset dir="${test.classes.dir}">
+                    <include name="**/*Test.class"/>
+                </fileset>
+            </batchtest>
+        </junit>
+    </target>
+
+    <!-- ===========
+         SpotBugs (bad smells)
+         Output -> reports/spotbugs/spotbugs.xml
+         NOTE: no-logger mode to avoid slf4j crash
+    =========== -->
+    <target name="spotbugs" depends="compile" description="Run SpotBugs">
+    <mkdir dir="${spotbugs.reports.dir}"/>
+
+    <!-- Use full SpotBugs distribution so slf4j is available -->
+    <java fork="true" failonerror="false" classname="edu.umd.cs.findbugs.LaunchAppropriateUI">
+        <classpath>
+            <fileset dir="C:/spotbugs/spotbugs-4.9.8/lib">
+                <include name="**/*.jar"/>
+            </fileset>
+        </classpath>
+
+        <arg value="-textui"/>
+        <arg value="-effort:max"/>
+        <arg value="-low"/>
+        <arg value="-xml"/>
+        <arg value="-output"/>
+        <arg value="${spotbugs.reports.dir}/spotbugs.xml"/>
+        <arg value="${classes.dir}"/>
+    </java>
+</target>
+
+
+    <!-- ===========
+         Metrics (OpenSCC)
+         Output -> reports/metrics/metrics.json
+    =========== -->
+    <target name="metrics" description="Compute code metrics with OpenSCC">
+        <mkdir dir="${metrics.reports.dir}"/>
+
+        <exec executable="C:/openscc/scc.exe" failonerror="true">
+            <arg value="${src.dir}"/>
+            <arg value="--format"/>
+            <arg value="json"/>
+            <arg value="--output"/>
+            <arg value="${metrics.reports.dir}/metrics.json"/>
+        </exec>
+    </target>
+
+    <!-- ===========
+         PIT mutation testing
+         Needs all PIT jars in lib/pitest/
+         Output -> reports/pitest (HTML + XML)
+    =========== -->
+    <target name="pitest" depends="compile,compile-tests" description="Run mutation testing with PIT">
+    <mkdir dir="${pitest.reports.dir}"/>
+
+    <java fork="true" failonerror="true"
+          classname="org.pitest.mutationtest.commandline.MutationCoverageReport">
+       <classpath>
+    <pathelement location="${classes.dir}"/>
+    <pathelement location="${test.classes.dir}"/>
+
+    <!-- JUnit 4 + any libs used by tests -->
+    <fileset dir="${lib.dir}">
+        <include name="*.jar"/>
+    </fileset>
+
+    <!-- PIT + PIT dependencies -->
+    <fileset dir="${lib.dir}/pitest">
+        <include name="*.jar"/>
+    </fileset>
+</classpath>
+
+
+        <arg value="--reportDir"/><arg value="${pitest.reports.dir}"/>
+        <arg value="--sourceDirs"/><arg value="${src.dir}"/>
+        <arg value="--targetClasses"/><arg value="ApplianceCalculator"/>
+        <arg value="--targetTests"/><arg value="ApplianceCalculatorTest"/>
+        <arg value="--timestampedReports"/><arg value="false"/>
+        <arg value="--outputFormats"/><arg value="HTML,XML"/>
+    </java>
+</target>
+
+    <!-- ===========
+         Run everything
+    =========== -->
+    <target name="all" depends="clean,compile,compile-tests,test,metrics,pitest,spotbugs">
+    <echo message="=================================="/>
+    <echo message="Build completed (tests + metrics + pitest + spotbugs)"/>
+    <echo message="Reports in: ${reports.dir}"/>
+    <echo message="=================================="/>
+</target>
+</project>
